@@ -132,6 +132,12 @@ function messageRootOf(node) {
 
 const SURFACE = {
   position: 'fixed',
+  // The portal shell's status-bar CSS sets `height: 100%` on every direct
+  // child of a portal-status-bar-chip (`:root[data-shell="portal"]
+  // [data-slot="portal-status-bar-chip"] > *`). Every surface lives inside
+  // that chip, so without an inline override a fixed surface resolves 100%
+  // against the viewport and stretches to full window height.
+  height: 'auto',
   zIndex: 'var(--z-over-modal)',
   background: 'var(--ui-bg-elevated)',
   border: '1px solid var(--ui-stroke-secondary)',
