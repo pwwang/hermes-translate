@@ -1,0 +1,8 @@
+name: translate
+version: 1.0.0
+requires_hermes: ">=1.0.0"
+description: Translate any selected passage inside Hermes Desktop, with a remembered target language.
+author: Panwen Wang
+license: MIT
+homepage: https://github.com/pwwang/hermes-translate
+tags: [desktop, translate, text]

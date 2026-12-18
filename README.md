@@ -15,21 +15,22 @@ A desktop plugin for [Hermes Agent](https://hermes-agent.nousresearch.com/) that
 
 ## Installation
 
-1. Create the plugin folder (the folder name must match the plugin id):
+**From the Hermes plugin catalog** (the reviewed commit-pinned listing):
 
-   ```bash
-   # Windows: %USERPROFILE%\.hermes\desktop-plugins\translate\
-   # macOS / Linux: ~/.hermes/desktop-plugins/translate/
-   mkdir -p ~/.hermes/desktop-plugins/translate
-   ```
+```bash
+hermes plugins install translate
+```
 
-2. Copy `plugin.js` into it:
+**Manually** — the folder name must match the plugin id:
 
-   ```bash
-   cp plugin.js ~/.hermes/desktop-plugins/translate/
-   ```
+```bash
+# Windows: %USERPROFILE%\.hermes\desktop-plugins\translate\
+# macOS / Linux: ~/.hermes/desktop-plugins/translate/
+mkdir -p ~/.hermes/desktop-plugins/translate
+cp desktop/plugin.js ~/.hermes/desktop-plugins/translate/plugin.js
+```
 
-3. In the Hermes desktop app, open the command palette (⌘K / Ctrl+K) → **Reload desktop plugins**.
+Then in the Hermes desktop app, open the command palette (⌘K / Ctrl+K) → **Reload desktop plugins**.
 
 ## Usage
 
