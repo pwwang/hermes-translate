@@ -8,9 +8,9 @@
  * quote-comment, which learned them the hard way — see that file for the why.
  */
 
-import { KEYBINDS_AREA, PALETTE_AREA, STATUSBAR_AREAS, atom, host, useValue, Button, Codicon } from '@hermes/plugin-sdk'
+import { CHAT_OVERLAY_AREA, PALETTE_AREA, STATUSBAR_AREAS, atom, host, useChatOverlay, useValue, Button, Codicon } from '@hermes/plugin-sdk'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // -- state ---------------------------------------------------------------
 
@@ -323,7 +323,7 @@ function unbind(key, target, type, capture) {
   }
 }
 
-// -- palette + keybind actions --------------------------------------------
+// -- palette actions ------------------------------------------------------
 
 function selectionText() {
   const sel = window.getSelection()
@@ -331,7 +331,7 @@ function selectionText() {
   return sel ? sel.toString().trim() : ''
 }
 
-/** Palette command / keybind: translate the current selection. */
+/** Palette command: translate the current selection. */
 function translateSelection() {
   const text = selectionText()
 
@@ -361,6 +361,126 @@ async function translateClipboard() {
   }
 }
 
+// -- selection toolbar (CHAT_OVERLAY_AREA) -------------------------------
+
+/** The in-message selection the toolbar acts on. Read-only; null unless it is
+ *  inside a message body (never the composer, a textarea, or plugin surfaces). */
+function messageSelection() {
+  const sel = window.getSelection()
+
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+    return null
+  }
+
+  const text = sel.toString().trim()
+
+  if (!text) {
+    return null
+  }
+
+  const range = sel.getRangeAt(0)
+  const node = range.commonAncestorContainer
+  const el = node instanceof Element ? node : node.parentElement
+
+  if (!el || el.closest('[data-qc], [data-tl], [contenteditable="true"], textarea')) {
+    return null
+  }
+
+  if (!el.closest('[data-role="assistant"], [data-role="user"]')) {
+    return null
+  }
+
+  const rect = range.getBoundingClientRect()
+
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
+    return null
+  }
+
+  return { text, rect }
+}
+
+/** A floating icon button below a selection in a message, hosted in the chat's
+ *  overlay layer (CHAT_OVERLAY_AREA). Only the button opts into pointer events. */
+function SelectionToolbar() {
+  useChatOverlay(0)
+  const rootRef = useRef(null)
+  const [hit, setHit] = useState(null)
+
+  useEffect(() => {
+    const update = () => {
+      const next = messageSelection()
+      const root = rootRef.current
+
+      if (!next || !root) {
+        setHit(previous => (previous ? null : previous))
+
+        return
+      }
+
+      const bounds = root.getBoundingClientRect()
+      const left = Math.min(Math.max(4, next.rect.left - bounds.left), Math.max(4, bounds.width - 100))
+      const top = Math.min(Math.max(4, next.rect.bottom - bounds.top + 6), Math.max(4, bounds.height - 36))
+
+      setHit(previous =>
+        previous && previous.text === next.text && previous.left === left && previous.top === top
+          ? previous
+          : { text: next.text, left, top }
+      )
+    }
+
+    update()
+    document.addEventListener('selectionchange', update)
+    document.addEventListener('mouseup', update)
+    window.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
+
+    return () => {
+      document.removeEventListener('selectionchange', update)
+      document.removeEventListener('mouseup', update)
+      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+
+  return jsx('div', {
+    ref: rootRef,
+    'data-tl': 'selection-layer',
+    style: { position: 'absolute', inset: 0, pointerEvents: 'none' },
+    children: hit
+      ? jsxs('button', {
+          'data-tl': 'selection-toolbar',
+          type: 'button',
+          title: 'Translate',
+          onMouseDown: event => event.preventDefault(),
+          onClick: () => {
+            openPopup(hit.text)
+            setHit(null)
+          },
+          style: {
+            position: 'absolute',
+            left: hit.left,
+            top: hit.top,
+            pointerEvents: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            height: 28,
+            padding: '0 9px',
+            borderRadius: 8,
+            border: '1px solid var(--ui-stroke-secondary)',
+            background: 'var(--ui-bg-elevated)',
+            color: 'var(--ui-text-primary)',
+            fontFamily: 'inherit',
+            fontSize: 12,
+            cursor: 'pointer',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.18)'
+          },
+          children: [jsx(Codicon, { name: 'globe', size: 14 }), 'Translate']
+        })
+      : null
+  })
+}
+
 export default {
   id: 'translate',
   name: 'Translate',
@@ -373,6 +493,12 @@ export default {
       area: STATUSBAR_AREAS.right,
       order: 140,
       render: () => jsx(PluginRoot, {})
+    })
+
+    ctx.register({
+      id: 'selection-toolbar',
+      area: CHAT_OVERLAY_AREA,
+      render: () => jsx(SelectionToolbar, {})
     })
 
     ctx.registerMany([
@@ -394,17 +520,6 @@ export default {
           label: 'Translate clipboard text',
           keywords: ['translate', 'clipboard'],
           run: () => void translateClipboard()
-        }
-      },
-      {
-        id: 'translate-selection-keybind',
-        area: KEYBINDS_AREA,
-        data: {
-          id: 'translate.selection-keybind',
-          label: 'Translate selection',
-          category: 'Translate',
-          defaults: ['mod+alt+t'],
-          run: () => translateSelection()
         }
       }
     ])

@@ -4,7 +4,7 @@ A desktop plugin for [Hermes Agent](https://hermes-agent.nousresearch.com/) that
 
 ## What it does
 
-- **Translate a selection**: select text, then run **“Translate selection”** from the command palette (⌘K / Ctrl+K) or press the default shortcut **⌥⌘T** (`mod+alt+t`).
+- **Translate a selection**: select text in a response — a small floating **Translate** button appears beside it (a `CHAT_OVERLAY_AREA` toolbar). Click it to open the popup. The **“Translate selection”** palette command does the same from the keyboard.
 - **Or translate the clipboard**: run **“Translate clipboard text”** — the plugin reads the clipboard explicitly for that command.
 - A popup shows the source text, a language picker, and the result.
 - **12 presets** — English, Chinese (Simplified), Chinese (Traditional), Japanese, Korean, Spanish, French, German, Portuguese, Russian, Arabic, Hindi — plus **Custom…** for any other target.
@@ -37,7 +37,7 @@ Then in the Hermes desktop app, open the command palette (⌘K / Ctrl+K) → **R
 ## Usage
 
 1. Select the text you want translated.
-2. Press **⌥⌘T** (default) or run **“Translate selection”** from the palette.
+2. Click the floating **Translate** button beside the selection (or run the palette command).
 3. Choose a target language the first time. The translation appears in the popup.
 4. Copy it, or close the popup and keep reading.
 
@@ -45,7 +45,7 @@ Then in the Hermes desktop app, open the command palette (⌘K / Ctrl+K) → **R
 
 A single-file plugin for the [Hermes Desktop Plugin SDK](https://hermes-agent.nousresearch.com/docs/developer-guide/desktop-plugin-sdk) — no build step, no dependencies beyond the SDK.
 
-- **Palette commands** (`PALETTE_AREA`) and a **keybind** (`KEYBINDS_AREA`, default `mod+alt+t`) trigger it; the clipboard command is the explicit clipboard action.
+- A `CHAT_OVERLAY_AREA` selection toolbar (the small Translate button) and **palette commands** (`PALETTE_AREA`) trigger it; the clipboard command is the explicit clipboard action. The overlay is an SDK-hosted layer — the plugin reads the current selection and renders only its own button.
 - The translation is the gateway JSON-RPC call `llm.oneshot` with a translation instruction and the text. When a chat is focused, its `session_id` is passed so the call uses that session's own model; there is no separate API key to configure.
 - Stale responses are dropped: every request carries a sequence check, so switching language mid-flight cannot leave an old translation on screen.
 - No app menu is replaced and no host markup is touched.
