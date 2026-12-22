@@ -4,7 +4,7 @@ A desktop plugin for [Hermes Agent](https://hermes-agent.nousresearch.com/) that
 
 ## What it does
 
-- **Translate a selection**: select text in a response — a small floating **Translate** button appears beside it (a `CHAT_OVERLAY_AREA` toolbar). Click it to open the popup. The **“Translate selection”** palette command does the same from the keyboard.
+- **Translate a selection**: select text in a response — a small floating toolbar appears beside it: one shared holder that stacks an icon per plugin (here the **Translate** icon). Click it to open the popup. The **“Translate selection”** palette command does the same from the keyboard.
 - **Or translate the clipboard**: run **“Translate clipboard text”** — the plugin reads the clipboard explicitly for that command.
 - A popup shows the source text, a language picker, and the result.
 - **12 presets** — English, Chinese (Simplified), Chinese (Traditional), Japanese, Korean, Spanish, French, German, Portuguese, Russian, Arabic, Hindi — plus **Custom…** for any other target.

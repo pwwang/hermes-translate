@@ -361,10 +361,113 @@ async function translateClipboard() {
   }
 }
 
-// -- selection toolbar (CHAT_OVERLAY_AREA) -------------------------------
+// -- shared selection-toolbar holder ---------------------------------------
 
-/** The in-message selection the toolbar acts on. Read-only; null unless it is
- *  inside a message body (never the composer, a textarea, or plugin surfaces). */
+/** One toolbar holder per renderer realm, shared by every plugin that adds a
+ *  selection icon. A plugin that registers first creates the holder (and
+ *  renders it); a plugin that finds one joins it and appends its icon instead
+ *  of creating a second toolbar. Icons stack in one container, ordered by
+ *  `order`. On unload a plugin removes only its own icon; if the renderer
+ *  leaves, the next plugin with an icon takes over. Nothing on the host is
+ *  touched. */
+const HOLDER_KEY = '__hermes_selection_toolbar_holder'
+
+const PLUGIN_ID = 'translate'
+
+let sharedHolder = null
+
+function obtainSelectionHolder(icon) {
+  let holder = globalThis[HOLDER_KEY]
+
+  if (!holder || !holder.alive) {
+    holder = createSelectionHolder(PLUGIN_ID)
+    globalThis[HOLDER_KEY] = holder
+  }
+
+  const token = { pluginId: PLUGIN_ID }
+
+  holder.join(token, icon)
+
+  return { holder, token }
+}
+
+function createSelectionHolder(ownerId) {
+  const listeners = new Set()
+  const icons = []
+
+  const holder = {
+    alive: true,
+    ownerId,
+    get icons() {
+      return icons
+    },
+    subscribe(fn) {
+      listeners.add(fn)
+
+      return () => listeners.delete(fn)
+    },
+    emit() {
+      for (const fn of listeners) {
+        fn()
+      }
+    },
+    join(token, icon) {
+      icons.push({ ...icon, token })
+      icons.sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+      holder.emit()
+    },
+    leave(token) {
+      const index = icons.findIndex(item => item.token === token)
+
+      if (index >= 0) {
+        icons.splice(index, 1)
+      }
+
+      if (icons.length > 0 && !icons.some(item => item.pluginId === holder.ownerId)) {
+        holder.ownerId = icons[0].pluginId
+      }
+
+      if (icons.length === 0) {
+        holder.alive = false
+
+        if (globalThis[HOLDER_KEY] === holder) {
+          delete globalThis[HOLDER_KEY]
+        }
+      }
+
+      holder.emit()
+    }
+  }
+
+  return holder
+}
+
+/** The contribution every plugin mounts in CHAT_OVERLAY_AREA: only the plugin
+ *  that owns the holder renders the container; the rest render nothing (their
+ *  icons still show, inside the owner's toolbar). */
+function SharedSelectionToolbar() {
+  const holder = sharedHolder
+  const [, bump] = useState(0)
+
+  useEffect(() => {
+    if (!holder) {
+      return undefined
+    }
+
+    return holder.subscribe(() => bump(value => value + 1))
+  }, [holder])
+
+  if (!holder || holder.ownerId !== PLUGIN_ID) {
+    return null
+  }
+
+  return jsx(SelectionToolbar, { holder })
+}
+
+/** The in-message selection the toolbar acts on. Read-only: it inspects the
+ *  current window selection and messages it lives in; nothing on the host is
+ *  touched. Null unless the selection is inside a message body (never the
+ *  composer, a textarea, or plugin surfaces). */
 function messageSelection() {
   const sel = window.getSelection()
 
@@ -399,9 +502,11 @@ function messageSelection() {
   return { text, rect }
 }
 
-/** A floating icon button below a selection in a message, hosted in the chat's
- *  overlay layer (CHAT_OVERLAY_AREA). Only the button opts into pointer events. */
-function SelectionToolbar() {
+/** The shared holder's rendered container: one floating bar above the
+ *  selection with every plugin's icon in it, hosted in the chat's overlay
+ *  layer (CHAT_OVERLAY_AREA). The layer is click-through; only the bar opts
+ *  into pointer events. */
+function SelectionToolbar({ holder }) {
   useChatOverlay(0)
   const rootRef = useRef(null)
   const [hit, setHit] = useState(null)
@@ -418,8 +523,8 @@ function SelectionToolbar() {
       }
 
       const bounds = root.getBoundingClientRect()
-      const left = Math.min(Math.max(4, next.rect.left - bounds.left), Math.max(4, bounds.width - 100))
-      const top = Math.min(Math.max(4, next.rect.bottom - bounds.top + 6), Math.max(4, bounds.height - 36))
+      const left = Math.min(Math.max(4, next.rect.left - bounds.left), Math.max(4, bounds.width - 150))
+      const top = Math.max(4, next.rect.top - bounds.top - 40)
 
       setHit(previous =>
         previous && previous.text === next.text && previous.left === left && previous.top === top
@@ -444,38 +549,58 @@ function SelectionToolbar() {
 
   return jsx('div', {
     ref: rootRef,
-    'data-tl': 'selection-layer',
+    'data-selection-layer': '',
     style: { position: 'absolute', inset: 0, pointerEvents: 'none' },
     children: hit
-      ? jsxs('button', {
-          'data-tl': 'selection-toolbar',
-          type: 'button',
-          title: 'Translate',
-          onMouseDown: event => event.preventDefault(),
-          onClick: () => {
-            openPopup(hit.text)
-            setHit(null)
-          },
+      ? jsx('div', {
+          'data-selection-toolbar': '',
           style: {
             position: 'absolute',
             left: hit.left,
             top: hit.top,
             pointerEvents: 'auto',
-            display: 'inline-flex',
+            display: 'flex',
             alignItems: 'center',
-            gap: 5,
-            height: 28,
-            padding: '0 9px',
+            gap: 2,
+            height: 30,
+            padding: '0 4px',
             borderRadius: 8,
             border: '1px solid var(--ui-stroke-secondary)',
             background: 'var(--ui-bg-elevated)',
-            color: 'var(--ui-text-primary)',
-            fontFamily: 'inherit',
-            fontSize: 12,
-            cursor: 'pointer',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.18)'
           },
-          children: [jsx(Codicon, { name: 'globe', size: 14 }), 'Translate']
+          children: holder.icons.map(icon =>
+            jsx('button', {
+              key: icon.id,
+              'data-selection-icon': icon.id,
+              type: 'button',
+              title: icon.title,
+              'aria-label': icon.title,
+              // Keep the selection alive while the button is pressed.
+              onMouseDown: event => event.preventDefault(),
+              onClick: () => {
+                const text = hit.text
+
+                window.getSelection()?.removeAllRanges()
+                setHit(null)
+                icon.run(text)
+              },
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 26,
+                height: 26,
+                padding: 0,
+                border: 0,
+                borderRadius: 6,
+                background: 'transparent',
+                color: 'var(--ui-text-primary)',
+                cursor: 'pointer'
+              },
+              children: jsx(Codicon, { name: icon.icon, size: 15 })
+            })
+          )
         })
       : null
   })
@@ -495,10 +620,22 @@ export default {
       render: () => jsx(PluginRoot, {})
     })
 
+    const joined = obtainSelectionHolder(
+      {
+      id: 'translate.globe',
+      pluginId: 'translate',
+      icon: 'globe',
+      title: 'Translate',
+      order: 110,
+      run: text => openPopup(text)
+    }
+    )
+    sharedHolder = joined.holder
+
     ctx.register({
       id: 'selection-toolbar',
       area: CHAT_OVERLAY_AREA,
-      render: () => jsx(SelectionToolbar, {})
+      render: () => jsx(SharedSelectionToolbar, {})
     })
 
     ctx.registerMany([
@@ -533,6 +670,14 @@ export default {
     bindOnce(KEY_KEYDOWN, window, 'keydown', onKeyDown, true)
 
     ctx.onDispose(() => {
+      if (joined) {
+        joined.holder.leave(joined.token)
+
+        if (sharedHolder === joined.holder) {
+          sharedHolder = null
+        }
+      }
+
       closeAll()
       unbind(KEY_KEYDOWN, window, 'keydown', true)
     })
